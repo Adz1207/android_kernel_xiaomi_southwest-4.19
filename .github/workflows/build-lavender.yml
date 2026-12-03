@@ -16,9 +16,10 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
-      - name: Checkout Kernel Source
+      -       - name: Checkout Kernel Source
         uses: actions/checkout@v4
         with:
+          repository: pix106/android_kernel_xiaomi_southwest-4.19
           ref: ${{ github.event.inputs.branch }}
           fetch-depth: 1
 

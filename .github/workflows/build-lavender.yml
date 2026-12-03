@@ -37,7 +37,7 @@ jobs:
           tar -xzf clang.tar.gz -C $HOME/clang
           rm clang.tar.gz
 
-            - name: Configure lavender_defconfig + KALLSYMS_ALLL
+        name: Configure lavender_defconfig + KALLSYMS_ALLL
         run: |
           export PATH="$HOME/clang/bin:$PATH"
           sed -i 's/depends on DEBUG_KERNEL && KALLSYMS/depends on KALLSYMS/' init/Kconfig

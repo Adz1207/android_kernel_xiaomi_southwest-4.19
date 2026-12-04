@@ -28,10 +28,39 @@ jobs:
           tar -xzf clang.tar.gz -C $HOME/clang
           rm clang.tar.gz
 
-      - name: Integrate FinaSU (Built-in)
+      -      - name: Integrate FinaSU (Built-in)
         run: |
           curl -LSs "https://raw.githubusercontent.com/LyraVoid/FinaSU/master/kernel/setup.sh" | FINASU_REF=master sh -s
           sed -i '/MODULE_IMPORT_NS(VFS_internal/d' drivers/kernelsu/core/init.c
+          python3 - << 'EOF'
+          p = "drivers/kernelsu/infra/file_wrapper.c"
+          s = open(p).read()
+          s = s.replace(
+              "#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)\nstatic int ksu_wrapper_iopoll",
+              "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)\n#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)\nstatic int ksu_wrapper_iopoll",
+          )
+          s = s.replace(
+              "    return orig->f_op->iopoll(kiocb, spin);\n}\n#endif",
+              "    return orig->f_op->iopoll(kiocb, spin);\n}\n#endif\n#endif",
+          )
+          s = s.replace(
+              "static loff_t ksu_wrapper_remap_file_range(",
+              "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)\nstatic loff_t ksu_wrapper_remap_file_range(",
+          )
+          s = s.replace(
+              "        return orig->f_op->remap_file_range(orig, pos_in, file_out, pos_out, len, remap_flags);\n    }\n}",
+              "        return orig->f_op->remap_file_range(orig, pos_in, file_out, pos_out, len, remap_flags);\n    }\n}\n#endif",
+          )
+          s = s.replace(
+              "    p->ops.iopoll = fp->f_op->iopoll ? ksu_wrapper_iopoll : NULL;",
+              "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 1, 0)\n    p->ops.iopoll = fp->f_op->iopoll ? ksu_wrapper_iopoll : NULL;\n#endif",
+          )
+          s = s.replace(
+              "    p->ops.remap_file_range = fp->f_op->remap_file_range ? ksu_wrapper_remap_file_range : NULL;",
+              "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)\n    p->ops.remap_file_range = fp->f_op->remap_file_range ? ksu_wrapper_remap_file_range : NULL;\n#endif",
+          )
+          open(p, "w").write(s)
+          EOF
 
       - name: Configure bengal-perf_defconfig + FinaSU
         run: |

@@ -60,6 +60,13 @@ jobs:
               "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)\n    p->ops.remap_file_range = fp->f_op->remap_file_range ? ksu_wrapper_remap_file_range : NULL;\n#endif",
           )
           open(p, "w").write(s)
+
+          sc = "drivers/kernelsu/infra/seccomp_cache.c"
+          sc_txt = open(sc).read()
+          marker = '#include "infra/seccomp_cache.h"\n'
+          stub = marker + "\n#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 11, 0)\nvoid ksu_seccomp_clear_cache(struct seccomp_filter *filter, int nr) {}\nvoid ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr) {}\n#else\n"
+          sc_txt = sc_txt.replace(marker, stub, 1) + "\n#endif\n"
+          open(sc, "w").write(sc_txt)
           EOF
 
       - name: Configure bengal-perf_defconfig + FinaSU

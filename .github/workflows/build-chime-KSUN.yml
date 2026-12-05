@@ -28,7 +28,7 @@ jobs:
           tar -xzf clang.tar.gz -C $HOME/clang
           rm clang.tar.gz
 
-             - name: Integrate KernelSU-Next (legacy 4.19)
+      - name: Integrate KernelSU-Next (legacy 4.19)
         run: |
           curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/legacy/kernel/setup.sh" | bash -s legacy
           grep -rl "probe_kernel_write" drivers/kernelsu/ | xargs -r sed -i 's/probe_kernel_write/copy_to_kernel_nofault/g'
@@ -72,6 +72,40 @@ jobs:
               s = s.replace("int ksys_umount(", backport, 1)
               open(p, "w").write(s)
           EOF
+
+      - name: Configure bengal-perf_defconfig + AuroraX + KernelSU-Next
+        run: |
+          export PATH="$HOME/clang/bin:$PATH"
+          rm -f localversion*
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 vendor/bengal-perf_defconfig
+          ./scripts/config --file out/.config \
+            --set-str LOCALVERSION "-AuroraX" \
+            --disable LOCALVERSION_AUTO \
+            --enable KSU \
+            --disable KSU_MANUAL_HOOK \
+            --disable KSU_KPROBES_HOOK \
+            --enable KSU_SYSCALL_TABLE_HOOK \
+            --enable KALLSYMS \
+            --enable KALLSYMS_ALL \
+            --enable OVERLAY_FS
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
+          echo "=== Verifikasi Config ==="
+          grep -E "CONFIG_LOCALVERSION|CONFIG_KSU|CONFIG_KALLSYMS|CONFIG_OVERLAY_FS" out/.config
+          grep -qx "CONFIG_KSU=y" out/.config || { echo "GAGAL: CONFIG_KSU tidak aktif!"; exit 1; }
+          grep -qx "CONFIG_KSU_SYSCALL_TABLE_HOOK=y" out/.config || { echo "GAGAL: CONFIG_KSU_SYSCALL_TABLE_HOOK tidak aktif!"; exit 1; }
+
+      - name: Compile Kernel (Image.gz)
+        run: |
+          export PATH="$HOME/clang/bin:$PATH"
+          export KBUILD_BUILD_USER="AuroraX"
+          export KBUILD_BUILD_HOST="Build"
+          make -j$(nproc) O=out \
+            ARCH=arm64 \
+            LLVM=1 \
+            LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            Image.gz
 
       - name: Package AnyKernel3 ZIP
         run: |

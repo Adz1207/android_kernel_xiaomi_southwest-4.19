@@ -1,0 +1,104 @@
+name: Build AuroraX 4.19 (chime + KernelSU-Next)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout GreenForce SM6115 Kernel
+        uses: actions/checkout@v4
+        with:
+          repository: greenforce-project/kernel_xiaomi_citrus_sm6115
+          ref: qti-perf
+          fetch-depth: 1
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex \
+            libssl-dev libelf-dev python3 zip jq git
+
+      - name: Download ZyC Clang Toolchain
+        run: |
+          mkdir -p $HOME/clang
+          URL=$(curl -s https://api.github.com/repos/ZyCromerZ/Clang/releases/latest | jq -r '.assets[0].browser_download_url')
+          curl -L "$URL" -o clang.tar.gz
+          tar -xzf clang.tar.gz -C $HOME/clang
+          rm clang.tar.gz
+
+      - name: Integrate KernelSU-Next (legacy 4.19)
+        run: |
+          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/legacy/kernel/setup.sh" | bash -s legacy
+
+      - name: Configure bengal-perf_defconfig + AuroraX + KernelSU-Next
+        run: |
+          export PATH="$HOME/clang/bin:$PATH"
+          rm -f localversion*
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 vendor/bengal-perf_defconfig
+          ./scripts/config --file out/.config \
+            --set-str LOCALVERSION "-AuroraX" \
+            --disable LOCALVERSION_AUTO \
+            --enable KSU \
+            --disable KSU_MANUAL_HOOK \
+            --disable KSU_KPROBES_HOOK \
+            --enable KSU_SYSCALL_TABLE_HOOK \
+            --enable KALLSYMS \
+            --enable KALLSYMS_ALL \
+            --enable OVERLAY_FS
+          make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
+          echo "=== Verifikasi Config ==="
+          grep -E "CONFIG_LOCALVERSION|CONFIG_KSU|CONFIG_KALLSYMS|CONFIG_OVERLAY_FS" out/.config
+          grep -qx "CONFIG_KSU=y" out/.config || { echo "GAGAL: CONFIG_KSU tidak aktif!"; exit 1; }
+          grep -qx "CONFIG_KSU_SYSCALL_TABLE_HOOK=y" out/.config || { echo "GAGAL: CONFIG_KSU_SYSCALL_TABLE_HOOK tidak aktif!"; exit 1; }
+
+      - name: Compile Kernel (Image.gz)
+        run: |
+          export PATH="$HOME/clang/bin:$PATH"
+          export KBUILD_BUILD_USER="AuroraX"
+          export KBUILD_BUILD_HOST="Build"
+          make -j$(nproc) O=out \
+            ARCH=arm64 \
+            LLVM=1 \
+            LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            Image.gz
+
+      - name: Package AnyKernel3 ZIP
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
+          cp out/arch/arm64/boot/Image.gz AnyKernel3/
+          cat << 'EOF' > AnyKernel3/anykernel.sh
+          ### AnyKernel3 Ramdisk Mod Script
+          properties() { '
+          kernel.string=AuroraX 4.19 (chime - KernelSU-Next)
+          do.devicecheck=0
+          do.modules=0
+          do.systemless=0
+          do.cleanup=1
+          do.cleanuponabort=0
+          device.name1=chime
+          supported.versions=
+          supported.patchlevels=
+          '; }
+
+          BLOCK=boot;
+          IS_SLOT_DEVICE=0;
+          RAMDISK_COMPRESSION=auto;
+          PATCH_VBMETA_FLAG=auto;
+
+          . tools/ak3-core.sh;
+
+          dump_boot;
+          write_boot;
+          EOF
+          cd AnyKernel3
+          zip -r9 "../AuroraX-4.19-chime-KSUN.zip" * -x .git README.md '*placeholder'
+
+      - name: Upload AnyKernel3 ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: AuroraX-4.19-chime-KSUN
+          path: AuroraX-4.19-chime-KSUN.zip

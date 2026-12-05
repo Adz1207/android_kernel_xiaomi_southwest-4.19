@@ -14,11 +14,11 @@ jobs:
           ref: "4.19"
           fetch-depth: 1
 
-      - name: Install Dependencies
+        name: Install Dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex \
-            libssl-dev libelf-dev python3 zip jq git
+            libssl-dev libelf-dev python2 python3 zip jq git
 
       - name: Download ZyC Clang Toolchain
         run: |

@@ -31,6 +31,7 @@ jobs:
       - name: Integrate KernelSU-Next (legacy 4.19)
         run: |
           curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/legacy/kernel/setup.sh" | bash -s legacy
+          sed -i 's/KERNEL_VERSION(4, 14, 222)/KERNEL_VERSION(5, 2, 0)/' drivers/kernelsu/compat/kernel_compat.h
 
       - name: Configure fog-perf_defconfig + AuroraX + KernelSU-Next
         run: |

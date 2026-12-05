@@ -28,7 +28,7 @@ jobs:
           tar -xzf clang.tar.gz -C $HOME/clang
           rm clang.tar.gz
 
-        name: Integrate KernelSU-Next (legacy 4.19)
+             - name: Integrate KernelSU-Next (legacy 4.19)
         run: |
           curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/legacy/kernel/setup.sh" | bash -s legacy
           grep -rl "probe_kernel_write" drivers/kernelsu/ | xargs -r sed -i 's/probe_kernel_write/copy_to_kernel_nofault/g'
@@ -72,18 +72,6 @@ jobs:
               s = s.replace("int ksys_umount(", backport, 1)
               open(p, "w").write(s)
           EOF
-      - name: Compile Kernel (Image.gz)
-        run: |
-          export PATH="$HOME/clang/bin:$PATH"
-          export KBUILD_BUILD_USER="AuroraX"
-          export KBUILD_BUILD_HOST="Build"
-          make -j$(nproc) O=out \
-            ARCH=arm64 \
-            LLVM=1 \
-            LLVM_IAS=1 \
-            CROSS_COMPILE=aarch64-linux-gnu- \
-            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-            Image.gz
 
       - name: Package AnyKernel3 ZIP
         run: |
